@@ -3,9 +3,9 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Girls Chat Random - Live Chat & Voice Call</title>
+    <title>GupShupGo - Live Chat & Voice Call</title>
     <!-- PeerJS for Free Real-Time Voice Calls -->
-    <script src="https://unpkg.com"></script>
+    <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', sans-serif; }
         body { background: #121212; color: #fff; display: flex; flex-direction: column; height: 100vh; }
@@ -15,7 +15,7 @@
         .logo { font-size: 1.2rem; font-weight: bold; color: #ff4081; }
         .vip-btn { background: linear-gradient(45deg, #ffd700, #ff8c00); color: #000; border: none; padding: 6px 14px; border-radius: 20px; font-weight: bold; cursor: pointer; }
 
-        /* Ad Banner Slot (Kamai ke liye) */
+        /* Ad Banner Slot */
         .ad-banner { background: #252525; color: #888; text-align: center; padding: 8px; font-size: 0.8rem; border-bottom: 1px solid #333; }
 
         /* Main Chat Area */
@@ -25,11 +25,12 @@
         .msg { padding: 10px 14px; border-radius: 15px; max-width: 75%; word-wrap: break-word; font-size: 0.95rem; }
         .me { background: #ff4081; align-self: flex-end; border-bottom-right-radius: 2px; }
         .stranger { background: #2c2c2c; align-self: flex-start; border-bottom-left-radius: 2px; }
-        .system { align-self: center; background: transparent; color: #aaa; font-size: 0.85rem; }
+        .system { align-self: center; background: transparent; color: #aaa; font-size: 0.85rem; text-align: center; }
 
         /* Controls & Input */
         .controls { padding: 10px; background: #1f1f1f; display: flex; gap: 8px; align-items: center; }
         button { padding: 10px 15px; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; }
+        button:disabled { opacity: 0.5; cursor: not-allowed; }
         #next-btn { background: #e91e63; color: white; }
         #call-btn { background: #4caf50; color: white; }
         #call-btn.active { background: #f44336; }
@@ -46,18 +47,17 @@
 <body>
 
     <header>
-        <div class="logo">💖GupShupGo </div>
+        <div class="logo">💖 GupShupGo</div>
         <button class="vip-btn" onclick="openVIP()">👑 Get VIP</button>
     </header>
 
-    <!-- Yahan apna Google AdSense / Adsterra ka code lagayein -->
     <div class="ad-banner">
         [Advertisement Space - Yahan Aapke Ads Dikhenge]
     </div>
 
     <div id="chat-container">
         <div id="status-bar">
-            <span id="status-text">Kisi se judne ke liye "Next" dabayein</span>
+            <span id="status-text">Kisi se judne ke liye "Find Match" dabayein</span>
             <button id="call-btn" onclick="toggleVoiceCall()" disabled>📞 Voice Call</button>
         </div>
 
@@ -72,10 +72,8 @@
         </div>
     </div>
 
-    <!-- Remote Audio Stream for Voice Call -->
     <audio id="remote-audio" autoplay></audio>
 
-    <!-- VIP Membership Popup -->
     <div id="vip-modal">
         <div class="modal-box">
             <h2>👑 VIP Membership</h2>
@@ -86,25 +84,23 @@
                 <li>✅ Unlimited Voice Calls</li>
                 <li>✅ Reconnect Last Match</li>
             </ul>
-            <!-- Yahan apna Razorpay / UPI Payment link lagayein -->
             <button class="vip-btn" style="width:100%; padding:10px;" onclick="alert('Yahan apna Razorpay/UPI payment link jodein!')">Buy VIP Now (₹99)</button>
             <br><br>
             <button style="background:#444; color:#fff; width:100%;" onclick="closeVIP()">Band Karein</button>
         </div>
     </div>
 
-    <!-- Firebase SDK -->
     <script type="module">
-        import { initializeApp } from "https://gstatic.com";
-        import { getDatabase, ref, push, onValue, set, remove, onDisconnect } from "https://gstatic.com";
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+        import { getDatabase, ref, push, onValue, set, remove, onDisconnect } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
-        // STEP 1 SE APNA FIREBASE CONFIG YAHAN PASTE KAREIN:
+        // APNA ASLI FIREBASE CONFIG YAHAN PASTE KAREIN:
         const firebaseConfig = {
             apiKey: "YOUR_API_KEY",
-            authDomain: "YOUR_https://firebaseapp.com",
-            databaseURL: "https://YOUR_https://firebaseio.com",
-            projectId: "YOUR_PROJECT",
-            storageBucket: "YOUR_https://appspot.com",
+            authDomain: "YOUR_PROJECT_ID.firebaseapp.com",
+            databaseURL: "https://YOUR_PROJECT_ID-default-rtdb.firebaseio.com",
+            projectId: "YOUR_PROJECT_ID",
+            storageBucket: "YOUR_PROJECT_ID.appspot.com",
             messagingSenderId: "123456789",
             appId: "YOUR_APP_ID"
         };
@@ -118,24 +114,62 @@
         let currentCall = null;
         let partnerPeerId = null;
 
-        // Incoming Voice Call Receive Karna
+        function toggleInputs(enabled) {
+            document.getElementById('msg-input').disabled = !enabled;
+            document.getElementById('send-btn').disabled = !enabled;
+            document.getElementById('call-btn').disabled = !enabled;
+        }
+
+        // Incoming Voice Call
         peer.on('call', (call) => {
             navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
                 call.answer(stream);
                 currentCall = call;
-                document.getElementById('call-btn').innerText = "🔴 End Call";
-                document.getElementById('call-btn').classList.add('active');
+                const callBtn = document.getElementById('call-btn');
+                callBtn.innerText = "🔴 End Call";
+                callBtn.classList.add('active');
                 call.on('stream', (remoteStream) => {
                     document.getElementById('remote-audio').srcObject = remoteStream;
                 });
+                call.on('close', () => endCallUI());
             }).catch(() => alert("Voice call ke liye Microphone allow karein!"));
         });
 
-        // Random Match Dhoondhna
+        function endCallUI() {
+            const callBtn = document.getElementById('call-btn');
+            callBtn.innerText = "📞 Voice Call";
+            callBtn.classList.remove('active');
+            currentCall = null;
+        }
+
+        window.toggleVoiceCall = function() {
+            if (currentCall) {
+                currentCall.close();
+                endCallUI();
+                return;
+            }
+            if (!partnerPeerId) return;
+            navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
+                const call = peer.call(partnerPeerId, stream);
+                currentCall = call;
+                const callBtn = document.getElementById('call-btn');
+                callBtn.innerText = "🔴 End Call";
+                callBtn.classList.add('active');
+                call.on('stream', (remoteStream) => {
+                    document.getElementById('remote-audio').srcObject = remoteStream;
+                });
+                call.on('close', () => endCallUI());
+            }).catch(() => alert("Voice call ke liye Microphone allow karein!"));
+        };
+
         window.findMatch = function() {
             if (roomId) {
                 remove(ref(db, 'rooms/' + roomId));
                 roomId = null;
+            }
+            if (currentCall) {
+                currentCall.close();
+                endCallUI();
             }
             document.getElementById('messages').innerHTML = '<div class="msg system">Online partner dhoondh rahe hain... ⏳</div>';
             document.getElementById('status-text').innerText = "Searching...";
@@ -150,19 +184,16 @@
                         const partnerId = waitingUserIds[0];
                         remove(ref(db, 'queue/' + partnerId));
                         remove(ref(db, 'queue/' + myId));
-                        
                         const newRoom = myId + "_" + partnerId;
                         set(ref(db, 'rooms/' + newRoom), { user1: myId, user2: partnerId });
                         joinRoom(newRoom, partnerId);
                         return;
                     }
                 }
-                // Agar koi nahi mila toh khud queue mein wait karein
                 set(ref(db, 'queue/' + myId), true);
                 onDisconnect(ref(db, 'queue/' + myId)).remove();
             }, { onlyOnce: true });
 
-            // Check karein agar kisi aur ne hume match kiya ho
             onValue(ref(db, 'rooms'), (snapshot) => {
                 const rooms = snapshot.val();
                 if (!rooms || roomId) return;
@@ -194,4 +225,33 @@
                     div.className = 'msg ' + (msgs[key].sender === myId ? 'me' : 'stranger');
                     div.innerText = msgs[key].text;
                     msgBox.appendChild(div);
-                    
+                }
+                msgBox.scrollTop = msgBox.scrollHeight;
+            });
+        }
+
+        window.sendMessage = function() {
+            const input = document.getElementById('msg-input');
+            const text = input.value.trim();
+            if (!text || !roomId) return;
+            push(ref(db, 'rooms/' + roomId + '/messages'), {
+                sender: myId,
+                text: text,
+                timestamp: Date.now()
+            });
+            input.value = '';
+        };
+
+        window.openVIP = function() {
+            document.getElementById('vip-modal').style.display = 'flex';
+        };
+
+        window.closeVIP = function() {
+            document.getElementById('vip-modal').style.display = 'none';
+        };
+    </script>
+</body>
+</html>
+
+    
+                
