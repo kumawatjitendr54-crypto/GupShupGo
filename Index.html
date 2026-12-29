@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Girls Chat Random - Live Chat & Voice Call</title>
+    <!-- PeerJS for Free Real-Time Voice Calls -->
+    <script src="https://unpkg.com"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', sans-serif; }
+        body { background: #121212; color: #fff; display: flex; flex-direction: column; height: 100vh; }
+        
+        /* Header & VIP Button */
+        header { background: #1f1f1f; padding: 12px 20px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #333; }
+        .logo { font-size: 1.2rem; font-weight: bold; color: #ff4081; }
+        .vip-btn { background: linear-gradient(45deg, #ffd700, #ff8c00); color: #000; border: none; padding: 6px 14px; border-radius: 20px; font-weight: bold; cursor: pointer; }
+
+        /* Ad Banner Slot (Kamai ke liye) */
+        .ad-banner { background: #252525; color: #888; text-align: center; padding: 8px; font-size: 0.8rem; border-bottom: 1px solid #333; }
+
+        /* Main Chat Area */
+        #chat-container { flex: 1; display: flex; flex-direction: column; max-width: 600px; width: 100%; margin: 0 auto; background: #181818; }
+        #status-bar { background: #222; padding: 10px; text-align: center; font-size: 0.9rem; color: #4caf50; display: flex; justify-content: space-between; align-items: center; }
+        #messages { flex: 1; padding: 15px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+        .msg { padding: 10px 14px; border-radius: 15px; max-width: 75%; word-wrap: break-word; font-size: 0.95rem; }
+        .me { background: #ff4081; align-self: flex-end; border-bottom-right-radius: 2px; }
+        .stranger { background: #2c2c2c; align-self: flex-start; border-bottom-left-radius: 2px; }
+        .system { align-self: center; background: transparent; color: #aaa; font-size: 0.85rem; }
+
+        /* Controls & Input */
+        .controls { padding: 10px; background: #1f1f1f; display: flex; gap: 8px; align-items: center; }
+        button { padding: 10px 15px; border: none; border-radius: 8px; cursor: pointer; font-weight: bold; }
+        #next-btn { background: #e91e63; color: white; }
+        #call-btn { background: #4caf50; color: white; }
+        #call-btn.active { background: #f44336; }
+        input { flex: 1; padding: 10px; border-radius: 8px; border: 1px solid #333; background: #2a2a2a; color: white; outline: none; }
+        #send-btn { background: #2196f3; color: white; }
+
+        /* VIP Modal */
+        #vip-modal { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.8); justify-content: center; align-items: center; }
+        .modal-box { background: #222; padding: 25px; border-radius: 12px; width: 90%; max-width: 350px; text-align: center; border: 1px solid #ffd700; }
+        .modal-box h2 { color: #ffd700; margin-bottom: 10px; }
+        .modal-box ul { text-align: left; margin: 15px 0; padding-left: 20px; color: #ddd; line-height: 1.8; }
+    </style>
+</head>
+<body>
+
+    <header>
+        <div class="logo">💖GupShupGo </div>
+        <button class="vip-btn" onclick="openVIP()">👑 Get VIP</button>
+    </header>
+
+    <!-- Yahan apna Google AdSense / Adsterra ka code lagayein -->
+    <div class="ad-banner">
+        [Advertisement Space - Yahan Aapke Ads Dikhenge]
+    </div>
+
+    <div id="chat-container">
+        <div id="status-bar">
+            <span id="status-text">Kisi se judne ke liye "Next" dabayein</span>
+            <button id="call-btn" onclick="toggleVoiceCall()" disabled>📞 Voice Call</button>
+        </div>
+
+        <div id="messages">
+            <div class="msg system">Swagat hai! Neeche "Find Match" button dabakar kisi naye insaan se judein.</div>
+        </div>
+
+        <div class="controls">
+            <button id="next-btn" onclick="findMatch()">Find Match</button>
+            <input type="text" id="msg-input" placeholder="Message likhein..." disabled onkeypress="if(event.key==='Enter') sendMessage()">
+            <button id="send-btn" onclick="sendMessage()" disabled>Send</button>
+        </div>
+    </div>
+
+    <!-- Remote Audio Stream for Voice Call -->
+    <audio id="remote-audio" autoplay></audio>
+
+    <!-- VIP Membership Popup -->
+    <div id="vip-modal">
+        <div class="modal-box">
+            <h2>👑 VIP Membership</h2>
+            <p>Sirf ₹99/mahina mein unlock karein:</p>
+            <ul>
+                <li>✅ Gender Filter (Sirf Girls/Boys)</li>
+                <li>✅ No Ads (Bina vigyapan ke chat)</li>
+                <li>✅ Unlimited Voice Calls</li>
+                <li>✅ Reconnect Last Match</li>
+            </ul>
+            <!-- Yahan apna Razorpay / UPI Payment link lagayein -->
+            <button class="vip-btn" style="width:100%; padding:10px;" onclick="alert('Yahan apna Razorpay/UPI payment link jodein!')">Buy VIP Now (₹99)</button>
+            <br><br>
+            <button style="background:#444; color:#fff; width:100%;" onclick="closeVIP()">Band Karein</button>
+        </div>
+    </div>
+
+    <!-- Firebase SDK -->
+    <script type="module">
+        import { initializeApp } from "https://gstatic.com";
+        import { getDatabase, ref, push, onValue, set, remove, onDisconnect } from "https://gstatic.com";
+
+        // STEP 1 SE APNA FIREBASE CONFIG YAHAN PASTE KAREIN:
+        const firebaseConfig = {
+            apiKey: "YOUR_API_KEY",
+            authDomain: "YOUR_https://firebaseapp.com",
+            databaseURL: "https://YOUR_https://firebaseio.com",
+            projectId: "YOUR_PROJECT",
+            storageBucket: "YOUR_https://appspot.com",
+            messagingSenderId: "123456789",
+            appId: "YOUR_APP_ID"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getDatabase(app);
+
+        let myId = "user_" + Math.random().toString(36).substr(2, 9);
+        let roomId = null;
+        let peer = new Peer(myId);
+        let currentCall = null;
+        let partnerPeerId = null;
+
+        // Incoming Voice Call Receive Karna
+        peer.on('call', (call) => {
+            navigator.mediaDevices.getUserMedia({ audio: true }).then((stream) => {
+                call.answer(stream);
+                currentCall = call;
+                document.getElementById('call-btn').innerText = "🔴 End Call";
+                document.getElementById('call-btn').classList.add('active');
+                call.on('stream', (remoteStream) => {
+                    document.getElementById('remote-audio').srcObject = remoteStream;
+                });
+            }).catch(() => alert("Voice call ke liye Microphone allow karein!"));
+        });
+
+        // Random Match Dhoondhna
+        window.findMatch = function() {
+            if (roomId) {
+                remove(ref(db, 'rooms/' + roomId));
+                roomId = null;
+            }
+            document.getElementById('messages').innerHTML = '<div class="msg system">Online partner dhoondh rahe hain... ⏳</div>';
+            document.getElementById('status-text').innerText = "Searching...";
+            toggleInputs(false);
+
+            const queueRef = ref(db, 'queue');
+            onValue(queueRef, (snapshot) => {
+                const users = snapshot.val();
+                if (users) {
+                    const waitingUserIds = Object.keys(users).filter(id => id !== myId);
+                    if (waitingUserIds.length > 0) {
+                        const partnerId = waitingUserIds[0];
+                        remove(ref(db, 'queue/' + partnerId));
+                        remove(ref(db, 'queue/' + myId));
+                        
+                        const newRoom = myId + "_" + partnerId;
+                        set(ref(db, 'rooms/' + newRoom), { user1: myId, user2: partnerId });
+                        joinRoom(newRoom, partnerId);
+                        return;
+                    }
+                }
+                // Agar koi nahi mila toh khud queue mein wait karein
+                set(ref(db, 'queue/' + myId), true);
+                onDisconnect(ref(db, 'queue/' + myId)).remove();
+            }, { onlyOnce: true });
+
+            // Check karein agar kisi aur ne hume match kiya ho
+            onValue(ref(db, 'rooms'), (snapshot) => {
+                const rooms = snapshot.val();
+                if (!rooms || roomId) return;
+                for (let rId in rooms) {
+                    if (rooms[rId].user1 === myId || rooms[rId].user2 === myId) {
+                        const pId = rooms[rId].user1 === myId ? rooms[rId].user2 : rooms[rId].user1;
+                        joinRoom(rId, pId);
+                        break;
+                    }
+                }
+            });
+        };
+
+        function joinRoom(rId, pId) {
+            roomId = rId;
+            partnerPeerId = pId;
+            document.getElementById('messages').innerHTML = '<div class="msg system">✅ Aap ek real user se jud gaye hain! Say Hi!</div>';
+            document.getElementById('status-text').innerText = "Connected (Live)";
+            document.getElementById('next-btn').innerText = "Next";
+            toggleInputs(true);
+
+            const msgRef = ref(db, 'rooms/' + roomId + '/messages');
+            onValue(msgRef, (snapshot) => {
+                const msgs = snapshot.val();
+                const msgBox = document.getElementById('messages');
+                msgBox.innerHTML = '<div class="msg system">✅ Connected! Baat shuru karein.</div>';
+                for (let key in msgs) {
+                    const div = document.createElement('div');
+                    div.className = 'msg ' + (msgs[key].sender === myId ? 'me' : 'stranger');
+                    div.innerText = msgs[key].text;
+                    msgBox.appendChild(div);
+                    
